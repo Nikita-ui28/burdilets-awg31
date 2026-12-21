@@ -85,7 +85,7 @@ class LocalHttpProxyEngine : AwgTunnelEngine {
         acceptJob = null
     }
 
-    private fun handleClient(client: Socket, onLog: (String) -> Unit) {
+    private suspend fun handleClient(client: Socket, onLog: (String) -> Unit) {
         client.use { c ->
             try {
                 c.soTimeout = 15_000
