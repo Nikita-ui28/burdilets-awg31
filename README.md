@@ -1,4 +1,4 @@
-# AWG 3.1 Local Proxy (Android)
+# Burdilets — AWG 3.1 Local Proxy (Android)
 
 Универсальный Android-проект (`arm64-v8a`, `armeabi-v7a`, `x86_64`), который:
 - импортирует конфигурации **AmneziaWG 3.1 / 2.0 / 1.x / WireGuard** в формате `.conf` (через файл или вставку текста),

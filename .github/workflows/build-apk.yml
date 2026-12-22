@@ -23,6 +23,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Install Android SDK components
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
       - name: Build Universal Debug APK
         run: gradle assembleDebug --stacktrace
 
