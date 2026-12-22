@@ -14,7 +14,7 @@ import com.awg31.proxy.model.AwgConfig
 
 class LocalProxyService : Service() {
 
-    private val engine: AwgTunnelEngine = LocalHttpProxyEngine()
+    private var engine: AwgTunnelEngine = LocalHttpProxyEngine()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -23,10 +23,16 @@ class LocalProxyService : Service() {
             ACTION_START -> {
                 val rawConfig = intent.getStringExtra(EXTRA_CONFIG) ?: return START_NOT_STICKY
                 val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
+                val proxyType = intent.getStringExtra(EXTRA_PROXY_TYPE) ?: PROXY_TYPE_HTTP
                 val config = AwgConfig.parse(rawConfig)
+                engine = if (proxyType == PROXY_TYPE_SOCKS5) {
+                    LocalSocks5ProxyEngine()
+                } else {
+                    LocalHttpProxyEngine()
+                }
 
                 createNotificationChannel()
-                val notification = buildNotification("Прокси запущен: 127.0.0.1:$port (${config.detectProtocolVersion()})")
+                val notification = buildNotification("$proxyType прокси запущен: 127.0.0.1:$port (${config.detectProtocolVersion()})")
                 startForeground(NOTIFICATION_ID, notification)
 
                 try {
@@ -115,6 +121,9 @@ class LocalProxyService : Service() {
         const val EXTRA_PORT = "extra_port"
         const val EXTRA_MESSAGE = "extra_message"
         const val EXTRA_RUNNING = "extra_running"
+        const val EXTRA_PROXY_TYPE = "extra_proxy_type"
+        const val PROXY_TYPE_HTTP = "HTTP"
+        const val PROXY_TYPE_SOCKS5 = "SOCKS5"
 
         const val DEFAULT_PORT = 10808
         private const val CHANNEL_ID = "awg31_proxy_channel"

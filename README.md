@@ -4,6 +4,7 @@
 - импортирует конфигурации **AmneziaWG 3.1 / 2.0 / 1.x / WireGuard** в формате `.conf` (через файл или вставку текста),
 - валидирует и распознаёт все поля профиля **AWG 3.1**: `HeaderProtectionKey`, `ContentPaddingAddition`, `DisableCookies`, `RandomTrailers`, `Jc/Jmin/Jmax`, `S1–S4`, `H1–H4`, `I1–I5`,
 - поднимает локальный **HTTP/HTTPS (CONNECT) прокси** на `127.0.0.1:10808` (порт настраивается) в режиме Foreground Service,
+- поддерживает локальный **SOCKS5 TCP CONNECT**-прокси на тот же выбранный порт,
 - проверяет доступность **YouTube** (`youtube.com/generate_204`, `youtube.com`, `i.ytimg.com/generate_204`) именно **через этот локальный прокси** с замером задержки и HTTP-кодов.
 
 ## Важно про ядро туннеля AWG 3.1

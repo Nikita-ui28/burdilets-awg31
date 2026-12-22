@@ -11,8 +11,8 @@ android {
         applicationId = "com.awg31.proxy"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "3.1.1-burdilets"
+        versionCode = 3
+        versionName = "3.1.2-burdilets"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")

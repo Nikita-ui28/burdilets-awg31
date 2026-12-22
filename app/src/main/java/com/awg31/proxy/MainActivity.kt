@@ -150,10 +150,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val port = binding.etPort.text?.toString()?.toIntOrNull() ?: LocalProxyService.DEFAULT_PORT
+        val proxyType = if (binding.rbSocks5Proxy.isChecked) {
+            LocalProxyService.PROXY_TYPE_SOCKS5
+        } else {
+            LocalProxyService.PROXY_TYPE_HTTP
+        }
         val intent = Intent(this, LocalProxyService::class.java).apply {
             action = LocalProxyService.ACTION_START
             putExtra(LocalProxyService.EXTRA_CONFIG, raw)
             putExtra(LocalProxyService.EXTRA_PORT, port)
+            putExtra(LocalProxyService.EXTRA_PROXY_TYPE, proxyType)
         }
         ContextCompat.startForegroundService(this, intent)
     }
@@ -175,7 +181,12 @@ class MainActivity : AppCompatActivity() {
         binding.btnCheckYoutube.isEnabled = false
         binding.tvYoutubeStatus.text = "Проверка YouTube через 127.0.0.1:$port..."
         lifecycleScope.launch {
-            val result = YouTubeChecker.checkThroughProxy(port)
+            val proxyType = if (binding.rbSocks5Proxy.isChecked) {
+                YouTubeChecker.ProxyType.SOCKS5
+            } else {
+                YouTubeChecker.ProxyType.HTTP
+            }
+            val result = YouTubeChecker.checkThroughProxy(port, proxyType)
             val report = result.toReport()
             binding.tvYoutubeStatus.text = report
             appendLog(report.replace("\n", " | "))

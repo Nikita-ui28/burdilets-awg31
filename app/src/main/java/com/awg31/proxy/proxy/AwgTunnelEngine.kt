@@ -14,6 +14,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
 
 /**
  * Интерфейс движка туннеля AWG 3.1.
@@ -67,6 +68,149 @@ class LocalHttpProxyEngine : AwgTunnelEngine {
                 } catch (e: Exception) {
                     if (isRunning) {
                         onLog("Ошибка accept: ${e.message}")
+                    }
+
+                    /** Локальный SOCKS5 прокси для TCP CONNECT-запросов на 127.0.0.1:<port>. */
+                    class LocalSocks5ProxyEngine : AwgTunnelEngine {
+                        @Volatile
+                        override var isRunning: Boolean = false
+                            private set
+
+                        override val engineName: String = "SOCKS5 Proxy (AWG 3.1 Ready)"
+
+                        private var serverSocket: ServerSocket? = null
+                        private var acceptJob: Job? = null
+                        private val scope = CoroutineScope(Dispatchers.IO)
+
+                        override fun start(config: AwgConfig, listenPort: Int, onLog: (String) -> Unit) {
+                            if (isRunning) stop()
+
+                            val server = ServerSocket()
+                            server.reuseAddress = true
+                            server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), listenPort))
+                            serverSocket = server
+                            isRunning = true
+                            val endpoint = config.peers.firstOrNull()?.endpoint ?: "unknown"
+                            onLog("[SOCKS5] Прокси запущен на 127.0.0.1:$listenPort")
+                            onLog("Целевой Endpoint: $endpoint")
+
+                            acceptJob = scope.launch {
+                                while (isActive && !server.isClosed) {
+                                    try {
+                                        val client = server.accept()
+                                        launch { handleClient(client, onLog) }
+                                    } catch (e: Exception) {
+                                        if (isRunning) onLog("Ошибка accept SOCKS5: ${e.message}")
+                                        break
+                                    }
+                                }
+                            }
+                        }
+
+                        override fun stop() {
+                            isRunning = false
+                            try {
+                                serverSocket?.close()
+                            } catch (_: Exception) {
+                            }
+                            serverSocket = null
+                            acceptJob?.cancel()
+                            acceptJob = null
+                        }
+
+                        private suspend fun handleClient(client: Socket, onLog: (String) -> Unit) {
+                            client.use { c ->
+                                c.soTimeout = 30_000
+                                val input = c.getInputStream()
+                                val output = c.getOutputStream()
+                                try {
+                                    val greeting = input.read()
+                                    val methodCount = input.read()
+                                    if (greeting != 5 || methodCount < 0) {
+                                        output.write(byteArrayOf(5, 0xFF.toByte()))
+                                        return
+                                    }
+                                    val methods = ByteArray(methodCount)
+                                    if (input.read(methods) != methodCount) return
+
+                                    val noAuth = methods.contains(0)
+                                    if (!noAuth) {
+                                        output.write(byteArrayOf(5, 0xFF.toByte()))
+                                        return
+                                    }
+                                    output.write(byteArrayOf(5, 0))
+                                    output.flush()
+
+                                    val header = ByteArray(4)
+                                    if (input.read(header) != 4) return
+                                    if (header[0].toInt() != 5 || header[1].toInt() != 1) {
+                                        output.write(byteArrayOf(5, 7, 0, 1, 0, 0, 0, 0, 0, 0))
+                                        return
+                                    }
+
+                                    val (host, addressType) = when (header[3].toInt() and 0xFF) {
+                                        1 -> {
+                                            val bytes = ByteArray(4)
+                                            if (input.read(bytes) != 4) return
+                                            bytes.joinToString(".") { (it.toInt() and 0xFF).toString() } to 1
+                                        }
+                                        3 -> {
+                                            val length = input.read()
+                                            if (length <= 0) return
+                                            val bytes = ByteArray(length)
+                                            if (input.read(bytes) != length) return
+                                            String(bytes, Charsets.UTF_8) to 3
+                                        }
+                                        4 -> {
+                                            val bytes = ByteArray(16)
+                                            if (input.read(bytes) != 16) return
+                                            java.net.InetAddress.getByAddress(bytes).hostAddress to 4
+                                        }
+                                        else -> {
+                                            output.write(byteArrayOf(5, 8, 0, 1, 0, 0, 0, 0, 0, 0))
+                                            return
+                                        }
+                                    }
+
+                                    val portBytes = ByteArray(2)
+                                    if (input.read(portBytes) != 2) return
+                                    val port = ByteBuffer.wrap(portBytes).short.toInt() and 0xFFFF
+
+                                    Socket().use { remote ->
+                                        remote.connect(InetSocketAddress(host, port), 10_000)
+                                        remote.soTimeout = 30_000
+                                        val reply = byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)
+                                        output.write(reply)
+                                        output.flush()
+
+                                        val t1 = scope.launch { pipe(client.getInputStream(), remote.getOutputStream()) }
+                                        val t2 = scope.launch { pipe(remote.getInputStream(), client.getOutputStream()) }
+                                        t1.join()
+                                        t2.join()
+                                    }
+                                } catch (e: Exception) {
+                                    try {
+                                        output.write(byteArrayOf(5, 1, 0, 1, 0, 0, 0, 0, 0, 0))
+                                        output.flush()
+                                    } catch (_: Exception) {
+                                    }
+                                    onLog("SOCKS5 соединение закрыто: ${e.message ?: e.javaClass.simpleName}")
+                                }
+                            }
+                        }
+
+                        private fun pipe(input: InputStream, output: OutputStream) {
+                            try {
+                                val buffer = ByteArray(16 * 1024)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read <= 0) break
+                                    output.write(buffer, 0, read)
+                                    output.flush()
+                                }
+                            } catch (_: Exception) {
+                            }
+                        }
                     }
                     break
                 }

@@ -42,15 +42,25 @@ data class YouTubeCheckResult(
 }
 
 object YouTubeChecker {
+    enum class ProxyType {
+        HTTP,
+        SOCKS5
+    }
+
     private val targets = listOf(
         "YouTube 204" to "https://www.youtube.com/generate_204",
         "YouTube Web" to "https://www.youtube.com/",
         "YouTube Img CDN" to "https://i.ytimg.com/generate_204"
     )
 
-    suspend fun checkThroughProxy(proxyPort: Int, timeoutMs: Int = 8_000): YouTubeCheckResult =
+    suspend fun checkThroughProxy(
+        proxyPort: Int,
+        proxyType: ProxyType = ProxyType.HTTP,
+        timeoutMs: Int = 8_000
+    ): YouTubeCheckResult =
         withContext(Dispatchers.IO) {
-            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyPort))
+            val javaProxyType = if (proxyType == ProxyType.SOCKS5) Proxy.Type.SOCKS else Proxy.Type.HTTP
+            val proxy = Proxy(javaProxyType, InetSocketAddress("127.0.0.1", proxyPort))
             val items = targets.map { (name, urlStr) ->
                 val start = System.currentTimeMillis()
                 try {
